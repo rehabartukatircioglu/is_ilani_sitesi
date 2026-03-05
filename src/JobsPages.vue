@@ -22,7 +22,7 @@
           </div>
           <div class="card-footer">
             <a :href="createMailLink(job)" class="apply-button">
-              Başvuru Yap <span class="arrow">→</span>
+              Başvuru İlet <span class="arrow">→</span>
             </a>
           </div>
         </div>
