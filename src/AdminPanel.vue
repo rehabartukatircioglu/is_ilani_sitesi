@@ -2,30 +2,15 @@
   <div class="admin-view">
     <div class="container admin-container">
       <div class="admin-header">
-        <h2>İlan Yönetim Paneli</h2>
-      </div>
-
-      <div class="card add-form">
-        <h3 style="margin-top: 0">
-          {{ isEditing ? "İlanı Düzenle" : "Yeni İlan Ekle" }}
-        </h3>
-        <input
-          v-model="currentJob.title"
-          placeholder="İş Başlığı (Örn: Frontend Developer)"
-        />
-        <textarea
-          v-model="currentJob.description"
-          placeholder="İş Açıklaması..."
-        ></textarea>
-
-        <div class="form-actions">
-          <button @click="saveJob" class="btn-save">
-            {{ isEditing ? "Değişiklikleri Kaydet" : "İlanı Yayınla" }}
-          </button>
-          <button v-if="isEditing" @click="cancelEdit" class="btn-cancel">
-            İptal Et
-          </button>
+        <div class="header-content">
+          <h2>İlan Yönetim Paneli</h2>
+          <p>
+            Toplam <strong>{{ jobs.length }}</strong> aktif ilan bulunuyor.
+          </p>
         </div>
+        <button @click="openAddModal" class="btn-new-job">
+          <span class="plus-icon">+</span> Yeni İlan Ekle
+        </button>
       </div>
 
       <div class="job-list-admin">
@@ -36,12 +21,81 @@
         >
           <div class="info">
             <strong>{{ job.title }}</strong>
-            <p>{{ job.description }}</p>
+            <div class="truncate-text" v-html="job.description"></div>
           </div>
           <div class="card-actions">
             <button @click="editJob(index)" class="btn-edit">Düzenle</button>
             <button @click="confirmDelete(index)" class="btn-del">Sil</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-if="showFormModal"
+      class="custom-modal-overlay"
+      @click.self="cancelEdit"
+    >
+      <div class="form-modal-card">
+        <div class="modal-header">
+          <div class="header-left">
+            <span class="form-mode-badge" :class="{ 'edit-mode': isEditing }">
+              {{ isEditing ? "DÜZENLEME" : "YENİ KAYIT" }}
+            </span>
+            <h3>{{ isEditing ? "İlanı Güncelle" : "Yeni İlan Oluştur" }}</h3>
+          </div>
+          <button class="close-modal-btn" @click="cancelEdit">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="input-group">
+            <label>İş Başlığı</label>
+            <input
+              v-model="currentJob.title"
+              placeholder="Örn: Yatırım Uzmanı"
+              class="main-input"
+            />
+          </div>
+
+          <div class="input-group">
+            <label>İş Tanımı ve Detaylar</label>
+            <div class="editor-wrapper">
+              <div v-if="editor" class="editor-toolbar">
+                <button
+                  @click="editor.chain().focus().toggleBold().run()"
+                  :class="{ 'is-active': editor.isActive('bold') }"
+                >
+                  B
+                </button>
+                <button
+                  @click="editor.chain().focus().toggleItalic().run()"
+                  :class="{ 'is-active': editor.isActive('italic') }"
+                >
+                  I
+                </button>
+                <button
+                  @click="editor.chain().focus().toggleBulletList().run()"
+                  :class="{ 'is-active': editor.isActive('bulletList') }"
+                >
+                  • Liste
+                </button>
+                <button
+                  @click="editor.chain().focus().toggleOrderedList().run()"
+                  :class="{ 'is-active': editor.isActive('orderedList') }"
+                >
+                  1. Liste
+                </button>
+              </div>
+              <editor-content :editor="editor" class="rich-editor-container" />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button @click="saveJob" class="btn-save">
+            {{ isEditing ? "Değişiklikleri Kaydet" : "İlanı Yayınla" }}
+          </button>
+          <button @click="cancelEdit" class="btn-cancel-modal">Vazgeç</button>
         </div>
       </div>
     </div>
@@ -53,12 +107,11 @@
     >
       <div class="confirm-card">
         <div class="confirm-icon">⚠️</div>
-        <h3>İlanı Sil?</h3>
+        <h3>Emin misiniz?</h3>
         <p>
           <strong>"{{ jobs[deleteTargetIndex]?.title }}"</strong> başlıklı ilan
-          kalıcı olarak silinecektir. Bu işlemi geri alamazsınız.
+          kalıcı olarak silinecektir.
         </p>
-
         <div class="confirm-actions">
           <button @click="executeDelete" class="btn-confirm-delete">
             Evet, Sil
@@ -73,30 +126,50 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { ref, onBeforeUnmount } from "vue";
+import { useEditor, EditorContent } from "@tiptap/vue-3";
+import StarterKit from "@tiptap/starter-kit";
+
 const props = defineProps(["jobs"]);
 const emit = defineEmits(["update:jobs"]);
 
+const showFormModal = ref(false);
 const isEditing = ref(false);
 const editingIndex = ref(-1);
 const currentJob = ref({ title: "", description: "" });
-
-// Silme Onay Durumları
 const showDeleteModal = ref(false);
 const deleteTargetIndex = ref(-1);
 
+const editor = useEditor({
+  content: "",
+  extensions: [StarterKit],
+  onUpdate: ({ editor }) => {
+    currentJob.value.description = editor.getHTML();
+  },
+});
+
+onBeforeUnmount(() => {
+  if (editor.value) editor.value.destroy();
+});
+
+const openAddModal = () => {
+  isEditing.value = false;
+  currentJob.value = { title: "", description: "" };
+  if (editor.value) editor.value.commands.setContent("");
+  showFormModal.value = true;
+  document.body.style.overflow = "hidden";
+};
+
 const saveJob = () => {
-  if (currentJob.value.title.trim() && currentJob.value.description.trim()) {
+  if (
+    currentJob.value.title.trim() &&
+    currentJob.value.description !== "<p></p>"
+  ) {
     const newList = [...props.jobs];
-    if (isEditing.value) {
-      newList[editingIndex.value] = { ...currentJob.value };
-    } else {
-      newList.unshift({ ...currentJob.value, id: Date.now() });
-    }
+    if (isEditing.value) newList[editingIndex.value] = { ...currentJob.value };
+    else newList.unshift({ ...currentJob.value, id: Date.now() });
     emit("update:jobs", newList);
     cancelEdit();
-  } else {
-    alert("Alanları doldurun.");
   }
 };
 
@@ -104,216 +177,297 @@ const editJob = (index) => {
   isEditing.value = true;
   editingIndex.value = index;
   currentJob.value = { ...props.jobs[index] };
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (editor.value)
+    editor.value.commands.setContent(currentJob.value.description);
+  showFormModal.value = true;
+  document.body.style.overflow = "hidden";
 };
 
-// Tarayıcı confirm() yerine modalı açan fonksiyon
+const cancelEdit = () => {
+  showFormModal.value = false;
+  document.body.style.overflow = "auto";
+};
+
 const confirmDelete = (index) => {
-  deleteTargetIndex.ref = index; // Hedefi belirle
   deleteTargetIndex.value = index;
-  showDeleteModal.value = true; // Modalı göster
+  showDeleteModal.value = true;
 };
 
-// Gerçek silme işlemini yapan fonksiyon
 const executeDelete = () => {
   const newList = [...props.jobs];
   newList.splice(deleteTargetIndex.value, 1);
   emit("update:jobs", newList);
-
-  if (isEditing.value && editingIndex.value === deleteTargetIndex.value)
-    cancelEdit();
-
-  showDeleteModal.value = false; // Modalı kapat
-};
-
-const cancelEdit = () => {
-  isEditing.value = false;
-  editingIndex.value = -1;
-  currentJob.value = { title: "", description: "" };
+  showDeleteModal.value = false;
 };
 </script>
 
 <style scoped>
+/* Admin Genel */
 .admin-view {
   width: 100%;
   text-align: left;
-  padding-top: 20px;
+  padding: 40px 0;
+  background: #f8fafc;
+  min-height: 100vh;
 }
 .admin-container {
   max-width: 1000px;
   margin: 0 auto;
   padding: 0 20px;
 }
-.card {
-  background: white;
-  padding: 25px;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  margin-bottom: 25px;
-}
-.add-form input,
-.add-form textarea {
-  display: block;
-  width: 100%;
-  padding: 12px;
-  margin-bottom: 15px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  box-sizing: border-box;
-  font-family: inherit;
-}
-
-.form-actions {
+.admin-header {
   display: flex;
-  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
 }
-.btn-save {
+.btn-new-job {
   background: #7f2423;
   color: white;
   border: none;
-  padding: 12px 25px;
+  padding: 12px 24px;
   border-radius: 8px;
+  font-weight: 700;
   cursor: pointer;
-  font-weight: bold;
-}
-.btn-cancel {
-  background: #f1f2f6;
-  color: #2f3542;
-  border: 1px solid #ced6e0;
-  padding: 10px 20px;
-  border-radius: 8px;
-  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
+/* Liste */
 .admin-card {
   background: white;
   padding: 20px;
   border-radius: 12px;
-  margin-bottom: 15px;
+  margin-bottom: 12px;
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   border-left: 5px solid #7f2423;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
 .info strong {
   display: block;
   font-size: 1.1rem;
-  margin-bottom: 8px;
-  color: #2d3436;
+  color: #1e293b;
+  margin-bottom: 4px;
 }
-.info p {
-  color: #636e72;
+.truncate-text {
+  color: #64748b;
+  font-size: 0.9rem;
+  max-height: 1.4em;
+  overflow: hidden;
+}
+.truncate-text :deep(p) {
   margin: 0;
-  font-size: 0.95rem;
-  white-space: pre-line;
+  display: inline;
 }
-
 .card-actions {
   display: flex;
-  gap: 10px;
-  flex-shrink: 0;
+  gap: 8px;
 }
 .btn-edit {
-  background: #f1f2f6;
-  color: #2d3436;
-  border: 1px solid #ddd;
-  padding: 8px 15px;
+  background: #f1f5f9;
+  border: none;
+  padding: 8px 16px;
   border-radius: 6px;
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
+  color: #475569;
 }
 .btn-del {
   background: #fff5f5;
-  color: #e52e2d;
-  border: 1px solid #feb2b2;
-  padding: 8px 15px;
+  border: none;
+  padding: 8px 16px;
   border-radius: 6px;
   cursor: pointer;
-  font-weight: 500;
-}
-.btn-del:hover {
-  background: #e52e2d;
-  color: white;
+  font-weight: 600;
+  color: #e52e2d;
 }
 
-/* --- Özel Silme Modalı UI --- */
+/* MODAL YENİ STİLLER (KRİTİK) */
 .custom-modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(15, 23, 42, 0.7);
+  background: rgba(15, 23, 42, 0.75);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 3000;
+  z-index: 9999;
 }
-
-.confirm-card {
+.form-modal-card {
   background: white;
-  padding: 35px;
-  border-radius: 20px;
-  width: 380px;
-  text-align: center;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3);
+  width: 95%;
+  max-width: 800px;
+  height: 90vh;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
 }
 
-.confirm-icon {
-  font-size: 40px;
+.modal-header {
+  padding: 20px 30px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fff;
+}
+.form-mode-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #64748b;
+  display: inline-block;
+  margin-bottom: 4px;
+}
+.form-mode-badge.edit-mode {
   background: #fff5f5;
-  width: 70px;
-  height: 70px;
-  line-height: 70px;
-  border-radius: 50%;
-  margin: 0 auto 20px auto;
-  border: 1px solid #feb2b2;
+  color: #e52e2d;
 }
-
-.confirm-card h3 {
-  margin: 0 0 10px 0;
+.modal-header h3 {
+  margin: 0;
   font-size: 1.4rem;
   color: #0f172a;
 }
-.confirm-card p {
-  color: #64748b;
+.close-modal-btn {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.modal-body {
+  padding: 30px;
+  overflow-y: auto;
+  flex: 1;
+  background: #fcfcfc;
+  text-align: left;
+}
+.input-group {
+  margin-bottom: 20px;
+}
+.input-group label {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: #334155;
   font-size: 0.95rem;
-  line-height: 1.5;
-  margin-bottom: 25px;
+}
+.main-input {
+  width: 100%;
+  padding: 12px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 1rem;
+  box-sizing: border-box;
 }
 
-.confirm-actions {
+/* Editor Stilleri */
+.editor-toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  gap: 4px;
+  padding: 8px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+}
+.editor-toolbar button {
+  padding: 4px 12px;
+  border: 1px solid #cbd5e1;
+  background: white;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.editor-toolbar button.is-active {
+  background: #7f2423;
+  color: white;
+  border-color: #7f2423;
+}
+.rich-editor-container {
+  background: white;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 0 0 8px 8px;
+  padding: 15px;
+  min-height: 250px;
+}
+:deep(.ProseMirror) {
+  outline: none;
+  min-height: 250px;
+  line-height: 1.6;
+}
+:deep(.ProseMirror ul) {
+  padding-left: 20px;
+  list-style-type: disc;
 }
 
+.modal-footer {
+  padding: 20px 30px;
+  border-top: 1px solid #e2e8f0;
+  background: white;
+  display: flex;
+  gap: 12px;
+}
+.btn-save {
+  flex: 2;
+  background: #7f2423;
+  color: white;
+  border: none;
+  padding: 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-cancel-modal {
+  flex: 1;
+  background: #f1f5f9;
+  border: none;
+  padding: 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+}
+
+/* Silme Onay */
+.confirm-card {
+  background: white;
+  padding: 40px;
+  border-radius: 16px;
+  width: 380px;
+  text-align: center;
+}
+.confirm-icon {
+  font-size: 40px;
+  margin-bottom: 15px;
+}
 .btn-confirm-delete {
   background: #e52e2d;
   color: white;
   border: none;
   padding: 14px;
-  border-radius: 10px;
-  font-weight: 600;
+  border-radius: 8px;
+  width: 100%;
+  font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s;
+  margin-bottom: 10px;
 }
-.btn-confirm-delete:hover {
-  background: #c02423;
-  transform: translateY(-1px);
-}
-
 .btn-confirm-cancel {
-  background: transparent;
+  background: none;
   border: none;
   color: #64748b;
-  padding: 10px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-}
-.btn-confirm-cancel:hover {
-  color: #0f172a;
 }
 </style>

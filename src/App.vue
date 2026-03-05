@@ -1,40 +1,46 @@
 <script setup>
 import { ref, onMounted, watch } from "vue";
 import AppHeader from "@/components/AppHeader.vue";
-import JobsPages from "@/JobsPages.vue";
-import AdminPanel from "@/AdminPanel.vue";
+import JobsPages from "@/JobsPages.vue"; // Root dizinde olduğunu varsayıyoruz
+import AdminPanel from "@/AdminPanel.vue"; // Root dizinde olduğunu varsayıyoruz
 
+// Uygulama Durumları (State)
 const isLoggedIn = ref(false);
 const showLoginModal = ref(false);
 const loginData = ref({ user: "", pass: "" });
 const jobs = ref([]);
 
-// Veri Yükleme: LocalStorage kontrolü
+// Veri Yükleme: Sayfa açıldığında LocalStorage'dan verileri çek
 onMounted(() => {
   const savedJobs = localStorage.getItem("kyb_jobs");
-  if (savedJobs && JSON.parse(savedJobs).length > 0) {
-    jobs.value = JSON.parse(savedJobs);
-  } else {
-    resetToDefault();
+  if (savedJobs) {
+    const parsed = JSON.parse(savedJobs);
+    if (parsed.length > 0) {
+      jobs.value = parsed;
+      return;
+    }
   }
+  resetToDefault();
 });
 
+// Varsayılan Veriler
 const resetToDefault = () => {
   jobs.value = [
     {
       id: 1,
       title: "Frontend Developer",
-      description: "Vue.js bilen çalışma arkadaşları aranıyor.",
+      description:
+        "<p>Vue.js bilen çalışma arkadaşları aranıyor.</p><ul><li>En az 2 yıl tecrübe</li><li>Komponent mimarisine hakim</li></ul>",
     },
     {
       id: 2,
       title: "Backend Developer",
-      description: "Node.js ve PostgreSQL tecrübesi olan...",
+      description: "<p>Node.js ve PostgreSQL tecrübesi olan...</p>",
     },
   ];
 };
 
-// Veri her değiştiğinde LocalStorage'ı güncelle
+// Veri İzleme: Jobs değiştiğinde otomatik kaydet
 watch(
   jobs,
   (newJobs) => {
@@ -43,13 +49,14 @@ watch(
   { deep: true },
 );
 
+// Giriş ve Çıkış İşlemleri
 const handleLogin = () => {
   if (loginData.value.user === "admin" && loginData.value.pass === "1234") {
     isLoggedIn.value = true;
     showLoginModal.value = false;
     loginData.value = { user: "", pass: "" };
   } else {
-    alert("Hatalı giriş!");
+    alert("Kullanıcı adı veya şifre hatalı!");
   }
 };
 
@@ -57,15 +64,15 @@ const logout = () => {
   isLoggedIn.value = false;
 };
 
+// Admin panelinden gelen güncellemeleri yakala
 const updateJobs = (newList) => {
-  // Reactivity'yi tetiklemek için yeni dizi referansı oluşturuyoruz
-  jobs.value = [...newList];
+  jobs.value = newList;
 };
 </script>
 
 <template>
   <div class="app-wrapper">
-    <div class="admin-top-bar">
+    <nav class="admin-top-bar">
       <button
         v-if="!isLoggedIn"
         @click="showLoginModal = true"
@@ -78,9 +85,9 @@ const updateJobs = (newList) => {
         <span>Yönetici Paneli Aktif</span>
         <button @click="logout" class="btn-logout">Çıkış Yap</button>
       </div>
-    </div>
+    </nav>
 
-    <AppHeader />
+    <AppHeader v-if="!isLoggedIn" />
 
     <main class="content-area">
       <AdminPanel v-if="isLoggedIn" :jobs="jobs" @update:jobs="updateJobs" />
@@ -96,16 +103,12 @@ const updateJobs = (newList) => {
         <div class="login-header">
           <div class="login-icon">🔒</div>
           <h3>Yönetici Girişi</h3>
-          <p>Devam etmek için lütfen bilgilerinizi girin.</p>
+          <p>Lütfen bilgilerinizi giriniz.</p>
         </div>
 
         <div class="input-group">
           <label>Kullanıcı Adı</label>
-          <input
-            v-model="loginData.user"
-            type="text"
-            placeholder="Kullanıcı adınızı girin"
-          />
+          <input v-model="loginData.user" type="text" placeholder="admin" />
         </div>
 
         <div class="input-group">
@@ -130,13 +133,12 @@ const updateJobs = (newList) => {
 </template>
 
 <style>
-/* ÖNEMLİ: Büyük ekrandaki boşluğu bitiren ve sayfayı yukarı çeken CSS */
+/* Global Stiller */
 :global(body) {
-  margin: 0 !important;
-  display: block !important;
-  place-items: initial !important;
+  margin: 0;
   background-color: #f4f7f6;
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-family: "Inter", "Segoe UI", sans-serif;
+  color: #1e293b;
 }
 
 .app-wrapper {
@@ -149,16 +151,15 @@ const updateJobs = (newList) => {
 .content-area {
   flex: 1;
   width: 100%;
-  margin-top: 0 !important;
 }
 
+/* Admin Bar */
 .admin-top-bar {
   background: #7f2423;
-  padding: 10px 5%;
+  padding: 12px 5%;
   display: flex;
   justify-content: flex-end;
-  z-index: 100;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
 }
 
 .btn-text {
@@ -166,9 +167,9 @@ const updateJobs = (newList) => {
   border: none;
   color: #ffffff;
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
   opacity: 0.9;
-  transition: opacity 0.2s;
+  transition: 0.2s;
 }
 
 .btn-text:hover {
@@ -177,36 +178,31 @@ const updateJobs = (newList) => {
 
 .admin-info {
   display: flex;
-  gap: 12px;
+  gap: 15px;
   align-items: center;
   font-size: 13px;
   color: white;
 }
 
 .status-dot {
-  width: 8px;
-  height: 8px;
-  background: #00cec9;
+  width: 10px;
+  height: 10px;
+  background: #10b981;
   border-radius: 50%;
-  box-shadow: 0 0 8px #00cec9;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
 }
 
 .btn-logout {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.15);
   color: white;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  padding: 4px 12px;
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 5px 15px;
+  border-radius: 6px;
   cursor: pointer;
-  transition: all 0.2s;
+  font-weight: 600;
 }
 
-.btn-logout:hover {
-  background: #e52e2d;
-  border-color: #e52e2d;
-}
-
-/* --- Modern Login Modal UI --- */
+/* Login Modal */
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -214,117 +210,73 @@ const updateJobs = (newList) => {
   width: 100%;
   height: 100%;
   background: rgba(15, 23, 42, 0.7);
-  backdrop-filter: blur(5px);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 2000;
+  z-index: 9999;
 }
 
 .login-card {
   background: white;
   padding: 40px;
-  border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 350px;
-  color: #334155;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-}
-
-.login-header {
+  border-radius: 20px;
+  width: 100%;
+  max-width: 380px;
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.2);
   text-align: center;
-  margin-bottom: 5px;
-}
-
-.login-icon {
-  font-size: 32px;
-  background: #f8fafc;
-  width: 60px;
-  height: 60px;
-  line-height: 60px;
-  border-radius: 50%;
-  margin: 0 auto 15px auto;
-  border: 1px solid #e2e8f0;
 }
 
 .login-header h3 {
-  margin: 0 0 5px 0;
+  margin: 10px 0 5px 0;
   font-size: 1.5rem;
-  color: #0f172a;
 }
-
 .login-header p {
-  margin: 0;
-  font-size: 0.85rem;
   color: #64748b;
+  margin-bottom: 25px;
+  font-size: 0.9rem;
 }
 
 .input-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  margin-bottom: 15px;
   text-align: left;
 }
-
 .input-group label {
-  font-size: 0.85rem;
+  display: block;
   font-weight: 600;
+  margin-bottom: 5px;
+  font-size: 0.85rem;
   color: #475569;
 }
-
 .input-group input {
-  padding: 12px 16px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 0.95rem;
-  transition: all 0.2s ease;
-  background-color: #f8fafc;
-}
-
-.input-group input:focus {
-  outline: none;
-  border-color: #7f2423;
-  background-color: white;
-  box-shadow: 0 0 0 3px rgba(127, 36, 35, 0.1);
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-sizing: border-box;
+  font-size: 1rem;
 }
 
 .modal-actions {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 20px;
 }
-
 .btn-primary {
   background: #e52e2d;
   color: white;
   border: none;
   padding: 14px;
-  border-radius: 8px;
+  border-radius: 10px;
+  font-weight: 700;
   cursor: pointer;
-  font-weight: 600;
-  font-size: 1rem;
-  transition: all 0.2s;
 }
-
-.btn-primary:hover {
-  background: #7f2423;
-  transform: translateY(-1px);
-}
-
 .btn-secondary {
-  background: transparent;
+  background: none;
   border: none;
   color: #64748b;
-  padding: 8px;
   cursor: pointer;
-  font-weight: 500;
-  transition: color 0.2s;
-}
-
-.btn-secondary:hover {
-  color: #0f172a;
+  font-size: 0.9rem;
 }
 </style>
